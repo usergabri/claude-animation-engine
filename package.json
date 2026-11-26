@@ -1,0 +1,14 @@
+{
+  "name": "claude-animation-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Motor de animação 2D/3D procedural: personagens desenhados sobre esqueleto 3D, mundo 3D em código, render determinístico quadro a quadro.",
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "render": "node render/render.mjs"
+  },
+  "dependencies": {
+    "three": "^0.181.0"
+  }
+}

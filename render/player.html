@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script></head>
+<body><script type="module">
+import { createView } from '/engine/view/view.js';
+const q = new URLSearchParams(location.search);
+const def = await (await fetch('/' + q.get('scene'))).json();
+const W = +(q.get('w') || def.width || 1920), H = +(q.get('h') || def.height || 1080);
+const v = createView(def, { width: W, height: H });
+window.renderAt = v.renderAt;
+window.sceneInfo = { duration: v.duration, fps: v.fps, frames: v.frames, timeline: v.scene.timeline() };
+window.ready = true;
+</script></body></html>

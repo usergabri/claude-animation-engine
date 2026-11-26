@@ -1,0 +1,48 @@
+{
+  "name": "Fase 1 — esqueleto, IK e locomoção",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "props": [
+    { "type": "table", "pos": [4.2, 4.4], "yawDeg": 90, "size": [1.2, 0.74, 0.8] },
+    { "type": "box", "pos": [3.98, 4.55], "base": 0.74, "size": [0.18, 0.18, 0.18], "color": "#d9534f" },
+    { "type": "chair", "pos": [1.62, 6.4], "yawDeg": 90, "seatHeight": 0.45 }
+  ],
+  "characters": [
+    {
+      "id": "ana",
+      "start": { "pos": [0, 0], "yawDeg": 0 },
+      "actions": [
+        { "type": "walk", "t": 0.6, "path": [[0, 2], [1.2, 4], [2.4, 4.4], [3.4, 4.4]], "speed": 1.25 },
+        { "type": "look", "t": "+-0.7", "target": [3.95, 0.85, 4.55], "in": 0.4, "hold": 2.2, "out": 0.5 },
+        { "type": "reach", "t": "&0.7", "hand": "R", "target": [3.9, 0.9, 4.55], "in": 0.7, "hold": 0.6, "out": 0.6 },
+        { "type": "walk", "t": "+0.2", "path": [[2.8, 5.6], [2.0, 6.4]], "speed": 1.1 },
+        { "type": "turn", "t": "+0.05", "yawDeg": 90 },
+        { "type": "sit", "t": "+0.05", "seatHeight": 0.45 },
+        { "type": "look", "t": "+0.4", "target": "camera", "in": 0.5, "hold": 2.0, "out": 0.5 }
+      ]
+    },
+    {
+      "id": "beto",
+      "start": { "pos": [-1.4, 3.6], "yawDeg": 90 },
+      "actions": [
+        { "type": "crouch", "t": 1.2 },
+        { "type": "stand", "t": "+0.6" },
+        { "type": "kneel", "t": "+0.8", "knee": "R" },
+        { "type": "stand", "t": "+1.2" },
+        { "type": "turn", "t": "+0.3", "faceTo": [2.0, 6.4] },
+        { "type": "look", "t": "+0.1", "target": [1.7, 1.2, 6.4], "hold": 4 }
+      ]
+    }
+  ],
+  "camera": {
+    "follow": "ana",
+    "smooth": 0.7,
+    "keys": [
+      { "t": 0, "az": 20, "dist": 5.6, "height": 0.9, "fov": 38, "lookY": 0.2 },
+      { "t": 5, "az": 0, "dist": 5.2, "height": 0.9, "fov": 38, "lookY": 0.15 },
+      { "t": 9, "az": 40, "dist": 5.0, "height": 1.0, "fov": 38, "lookY": 0.1 },
+      { "t": 13, "az": 70, "dist": 4.6, "height": 0.9, "fov": 38, "lookY": 0.0 }
+    ]
+  }
+}
