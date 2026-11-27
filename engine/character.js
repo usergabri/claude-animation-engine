@@ -14,10 +14,11 @@
 import * as THREE from 'three';
 import { DEFAULT_PROPS, solve } from './rig.js';
 import { makeWalk, makeTurn, makePose, standState, cloneState, cloneFoot } from './locomotion.js';
+import { makeJump, makeFall, makeGetUp } from './moves.js';
 import { clamp, lerp, smootherstep, angleLerp, wrapAngle, fbm1, strSeed, fwdOf, rightOf, yawOf } from './math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const LOCO = new Set(['walk', 'turn', 'sit', 'stand', 'kneel', 'crouch', 'wait']);
+const LOCO = new Set(['walk', 'turn', 'sit', 'stand', 'kneel', 'crouch', 'wait', 'jump', 'fall']);
 
 export class Character {
   constructor(def) {
@@ -58,8 +59,13 @@ export class Character {
         }
         const prev = locoEndState;
         let seg;
+        if (['walk', 'turn', 'jump', 'fall'].includes(a.type) && prev.pose !== 'stand')
+          console.warn(`[${this.id}] ${a.type} em t=${t0.toFixed(2)} a partir da pose "${prev.pose}": use "stand" antes.`);
         if (a.type === 'walk') seg = makeWalk({ t0, prev, path: a.path, speed: a.speed, stride: a.stride, P: this.P, startSide: a.startSide });
         else if (a.type === 'turn') seg = makeTurn({ t0, prev, yaw: a.yawDeg !== undefined ? a.yawDeg * Math.PI / 180 : a.yaw, faceTo: a.faceTo, dur: a.dur, P: this.P });
+        else if (a.type === 'jump') seg = makeJump({ t0, prev, height: a.height, dist: a.dist, P: this.P });
+        else if (a.type === 'fall') seg = makeFall({ t0, prev, dir: a.dir, P: this.P });
+        else if (a.type === 'stand' && String(prev.pose).startsWith('fallen')) seg = makeGetUp({ t0, prev, P: this.P });
         else if (a.type === 'wait') { const s = cloneState(prev); seg = { type: 'wait', t0, t1: t0 + (a.dur || 0), stateAt: () => cloneState(s) }; }
         else seg = makePose({ type: a.type, t0, dur: a.dur, prev, P: this.P, opts: a });
         this.segments.push(seg);
@@ -136,7 +142,7 @@ export class Character {
     // cabeça: segue o corpo com atraso + micro-movimento
     const lagYaw = this.loco(t - 0.12).yaw;
     let headYaw = lagYaw + (s.headLead || 0) + 0.05 * fbm1(this.seed + 7, t * 0.35) * still;
-    let headPitch = (s.lean || 0) * 0.45 + 0.035 * fbm1(this.seed + 13, t * 0.3) - 0.02 * s.breath * still;
+    let headPitch = (s.nod || 0) + (s.lean || 0) * 0.45 + 0.035 * fbm1(this.seed + 13, t * 0.3) - 0.02 * s.breath * still;
     let headRoll = 0.02 * fbm1(this.seed + 21, t * 0.25);
     for (const Lk of this.looks) {
       const w = Character._layerW(Lk, t);

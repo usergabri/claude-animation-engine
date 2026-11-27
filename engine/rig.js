@@ -125,8 +125,8 @@ export function solve(s, P = DEFAULT_PROPS) {
     const sh = J['shoulder' + side];
     const sw = a.swing || 0;
     // braço solto pende com a gravidade (só o yaw do peito importa)
-    const hang = V(sign * (0.04 + (a.spread || 0)), -Math.cos(sw) * armLen * 0.96, Math.sin(sw) * armLen * 0.96 + 0.03)
-      .applyQuaternion(qYaw).add(sh);
+    const hang = V(sign * (0.04 + (a.spread || 0)), -Math.cos(sw), Math.sin(sw) + 0.05)
+      .normalize().multiplyScalar(armLen * 0.96).applyQuaternion(qYaw).add(sh);
     let target = hang;
     if (a.target && (a.w || 0) > 0) target = hang.clone().lerp(a.target, a.w);
     const pole = V(sign * 0.25, -0.25, -0.45).applyQuaternion(qYaw).add(sh);

@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { Scene } from '../scene.js';
 import { BONES } from '../rig.js';
+import { drawCharacter } from '../draw/character2d.js';
+import { Projector, Shader, makeCanvas } from '../draw/shapes.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -83,6 +85,72 @@ class SkeletonView {
   }
 }
 
+// Cápsulas invisíveis que só projetam sombra (o personagem visível é o desenho 2D).
+class ShadowProxy {
+  constructor(P, look) {
+    this.group = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    const cyl = new THREE.CylinderGeometry(1, 1, 1, 8), sph = new THREE.SphereGeometry(1, 12, 8);
+    const mk = (g) => { const m = new THREE.Mesh(g, mat); m.castShadow = true; this.group.add(m); return m; };
+    this.limbs = [
+      ['hipL', 'kneeL', 0.065], ['kneeL', 'ankleL', 0.05], ['hipR', 'kneeR', 0.065], ['kneeR', 'ankleR', 0.05],
+      ['heelL', 'toeL', 0.04], ['heelR', 'toeR', 0.04], ['shoulderL', 'elbowL', 0.048], ['elbowL', 'handL', 0.04],
+      ['shoulderR', 'elbowR', 0.048], ['elbowR', 'handR', 0.04], ['neckBase', 'neckTop', 0.045],
+    ].map(([a, b, r]) => ({ a, b, r, m: mk(cyl) }));
+    this.torso = mk(sph);
+    this.head = mk(sph);
+    this.hat = look?.hat ? mk(new THREE.CylinderGeometry(1, 1, 1, 16)) : null;
+    this.P = P;
+  }
+  update(J) {
+    const up = V(0, 1, 0);
+    for (const { a, b, r, m } of this.limbs) {
+      const d = V().subVectors(J[b], J[a]), len = d.length();
+      m.position.copy(J[a]).addScaledVector(d, 0.5);
+      m.quaternion.setFromUnitVectors(up, d.normalize());
+      m.scale.set(r, len + r, r);
+    }
+    this.torso.position.copy(J.belly); this.torso.quaternion.copy(J.qChest); this.torso.scale.set(0.16, 0.3, 0.11);
+    const R = this.P.headR;
+    this.head.position.copy(J.head); this.head.scale.setScalar(R * 1.05);
+    if (this.hat) {
+      this.hat.position.copy(V(0, 0.7 * R, 0).applyQuaternion(J.qHead).add(J.head));
+      this.hat.quaternion.copy(J.qHead); this.hat.scale.set(1.5 * R, 0.6 * R, 1.5 * R);
+    }
+  }
+}
+
+// Plano paralelo à câmera, na profundidade do ponto mais próximo do personagem, com o desenho 2D.
+// Por ser paralelo ao plano da imagem, cada pixel do canvas cai exatamente no pixel da tela.
+class Billboard {
+  constructor(W, H) {
+    this.canvas = makeCanvas(W, H);
+    this.ctx = this.canvas.getContext('2d');
+    this.tex = new THREE.CanvasTexture(this.canvas);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.minFilter = THREE.LinearFilter; this.tex.generateMipmaps = false;
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+      map: this.tex, transparent: true, alphaTest: 0.02, depthWrite: true, toneMapped: false, fog: false,
+    }));
+    this.mesh.frustumCulled = false;
+  }
+  place(cam, d) {
+    d = Math.max(cam.near + 0.02, d);
+    const fwd = V(0, 0, -1).applyQuaternion(cam.quaternion);
+    this.mesh.position.copy(cam.position).addScaledVector(fwd, d);
+    this.mesh.quaternion.copy(cam.quaternion);
+    const h = 2 * d * Math.tan((cam.fov * Math.PI) / 360);
+    this.mesh.scale.set(h * cam.aspect, h, 1);
+    this.tex.needsUpdate = true;
+  }
+}
+
+export function sunDirection(def) {
+  const s = def.sun || { azDeg: 56, elevDeg: 58 };
+  const az = (s.azDeg * Math.PI) / 180, el = (s.elevDeg * Math.PI) / 180;
+  return V(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
+}
+
 export function createView(def, { width, height } = {}) {
   const scene = new Scene(def);
   const W = width || scene.width, H = height || scene.height;
@@ -114,13 +182,15 @@ export function createView(def, { width, height } = {}) {
   for (const p of scene.props) S.add(buildProp(p));
 
   // marcas onde cada pé planta (depuração do travamento do pé)
+  const debugSkeleton = !!def.debug?.skeleton;
+  const sunDir = sunDirection(def);
   const markMat = { L: new THREE.MeshBasicMaterial({ color: '#2e86de', transparent: true, opacity: 0.22 }), R: new THREE.MeshBasicMaterial({ color: '#e67e22', transparent: true, opacity: 0.22 }) };
   const views = new Map();
   const palette = [['#2e86de', '#e67e22'], ['#16a085', '#c0392b']];
   let ci = 0;
   for (const ch of scene.characters.values()) {
     const P = ch.P;
-    for (const pl of ch.plants()) {
+    if (def.debug?.footprints !== false && debugSkeleton) for (const pl of ch.plants()) {
       if (pl.pitch) continue;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(0.09, P.footLen + P.heelLen), markMat[pl.side]);
       m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, pl.yaw, 0);
@@ -129,16 +199,34 @@ export function createView(def, { width, height } = {}) {
       S.add(m);
     }
     const [cL, cR] = palette[ci++ % palette.length];
-    const v = new SkeletonView(ch.id, cL, cR); S.add(v.group); views.set(ch.id, v);
+    const entry = { ch };
+    if (debugSkeleton) { entry.skel = new SkeletonView(ch.id, cL, cR); S.add(entry.skel.group); }
+    if (!debugSkeleton || def.debug?.drawing) {
+      entry.bb = new Billboard(W, H); S.add(entry.bb.mesh);
+      entry.proxy = new ShadowProxy(ch.P, ch.def.look); S.add(entry.proxy.group);
+    }
+    views.set(ch.id, entry);
   }
+  const shader = new Shader(W, H);
 
   function renderAt(t) {
     const frame = scene.at(t);
-    for (const c of frame.characters) views.get(c.id).update(c.joints, scene.characters.get(c.id).P);
     cam.position.copy(frame.camera.pos); cam.fov = frame.camera.fov; cam.updateProjectionMatrix();
     cam.lookAt(frame.camera.target);
+    cam.updateMatrixWorld();
     const tg = frame.camera.target;
-    sun.position.set(tg.x + 6, 11, tg.z + 4); sun.target.position.copy(tg); sun.target.updateMatrixWorld();
+    sun.position.copy(tg).addScaledVector(sunDir, 15); sun.target.position.copy(tg); sun.target.updateMatrixWorld();
+    const proj = new Projector(cam, W, H);
+    for (const c of frame.characters) {
+      const e = views.get(c.id), P = e.ch.P;
+      if (e.skel) e.skel.update(c.joints, P);
+      if (e.bb) {
+        e.proxy.update(c.joints);
+        e.bb.ctx.clearRect(0, 0, W, H);
+        const r = drawCharacter(e.bb.ctx, c.joints, P, e.ch.def.look || {}, proj, sunDir, shader);
+        e.bb.place(cam, r.minDepth);
+      }
+    }
     renderer.render(S, cam);
   }
   return { scene, renderAt, duration: scene.duration, fps: scene.fps, frames: scene.frames };
